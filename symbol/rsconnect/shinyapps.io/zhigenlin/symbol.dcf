@@ -1,0 +1,13 @@
+name: symbol
+title: symbol
+username:
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 6779407
+bundleId: 6197513
+url: https://zhigenlin.shinyapps.io/symbol/
+when: 1660372293.20624
+lastSyncTime: 1660372293.20624
+asMultiple: FALSE
+asStatic: FALSE

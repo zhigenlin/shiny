@@ -1,0 +1,13 @@
+name: bayes
+title: bayes
+username:
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 5785198
+bundleId: 5956219
+url: https://zhigenlin.shinyapps.io/bayes/
+when: 1653799772.10123
+lastSyncTime: 1653799772.10123
+asMultiple: FALSE
+asStatic: FALSE

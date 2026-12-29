@@ -1,0 +1,13 @@
+name: partial
+title: partial
+username:
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 6745994
+bundleId: 6173645
+url: https://zhigenlin.shinyapps.io/partial/
+when: 1659755213.51455
+lastSyncTime: 1659755213.51455
+asMultiple: FALSE
+asStatic: FALSE

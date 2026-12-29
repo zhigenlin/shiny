@@ -1,0 +1,13 @@
+name: experiment
+title: experiment
+username:
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 8738494
+bundleId: 7035867
+url: https://zhigenlin.shinyapps.io/experiment/
+when: 1680337337.85884
+lastSyncTime: 1680337337.85884
+asMultiple: FALSE
+asStatic: FALSE

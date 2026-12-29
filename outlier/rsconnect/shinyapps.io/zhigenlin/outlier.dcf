@@ -1,0 +1,13 @@
+name: outlier
+title: outlier
+username:
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 6105990
+bundleId: 5959212
+url: https://zhigenlin.shinyapps.io/outlier/
+when: 1653901284.69079
+lastSyncTime: 1653901284.69079
+asMultiple: FALSE
+asStatic: FALSE

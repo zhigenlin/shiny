@@ -1,0 +1,13 @@
+name: socks
+title: socks
+username:
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 5999285
+bundleId: 5758536
+url: https://zhigenlin.shinyapps.io/socks/
+when: 1648951636.95785
+lastSyncTime: 1648951636.95785
+asMultiple: FALSE
+asStatic: FALSE

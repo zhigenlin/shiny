@@ -1,0 +1,13 @@
+name: conjugate
+title: conjugate
+username:
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 6452063
+bundleId: 6140933
+url: https://zhigenlin.shinyapps.io/conjugate/
+when: 1658986166.39986
+lastSyncTime: 1658986166.39986
+asMultiple: FALSE
+asStatic: FALSE

@@ -1,0 +1,13 @@
+name: paired
+title: paired
+username:
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 6622604
+bundleId: 6087463
+url: https://zhigenlin.shinyapps.io/paired/
+when: 1657535183.29381
+lastSyncTime: 1657535183.29381
+asMultiple: FALSE
+asStatic: FALSE
