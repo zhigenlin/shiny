@@ -1,445 +1,261 @@
-# See version 6.x for working unravelled
-
-# See version 4.x for stan version
-
-
-# Already confirmed: the frequentist part of this app agrees with the double hypothesis testing app
-
-
-# confidence interval in app given is mildly wider than in video
-# which is potentially slightly worrying, but probably not because
-# they use a look-up table
-# https://www.youtube.com/watch?v=BRnToiWxLS0&ab_channel=statslectures
-
-# test if p-value is consistent with conclusions of hyp test
-# at least for the default case, it's quite accurate
-
-
-
-# compare to power v1.2
-
-# binomial test is done (I think); may be mistakes for delta != 0
-# do the other two tests
-
-# Note: for the second test, if n and m are not both large, then we have the Behrens-Fisher problem.
-# (i.e. n and m have to be both large)
-
-# add to this
-# confidence intervals (including for binomal and one-sided)
-# power function
-
-#rm(list=ls())
-
 # publishing
 # https://statsandr.com/blog/how-to-publish-shiny-app-example-with-shinyapps-io/
 # key step:
 # Step 1: Open RStudio and create a new Shiny app from the top left corner with plus symbol
 
 library(shiny)
-library(HDInterval)
 
 ui <- fluidPage(
-  
   titlePanel("Hypothesis test for Difference Between BINOMIAL Means"),
-  
+
   sidebarLayout(
-    
     sidebarPanel(
-      
-      selectInput("tails", "Tails:",
-                  c("Both" = "both", "Lower" = "lower", "Upper" = "upper"),selected = "both"),
-      textInput("first", 'First sample', "0,0,0,0,0,1,0,0,0,1"),
-      textInput("second", 'Second sample', "1,1,0,0,0,1,0,0,0,1"),
-      numericInput("Beta prior X parameter 1 (a)", "a1", value = 1, min = -10^6, max = 10^6),
-      numericInput("Beta prior X parameter 2 (b)", "b1", value = 1, min = -10^6, max = 10^6),
-      numericInput("Beta prior Y parameter 1 (a)", "a2", value = 1, min = -10^6, max = 10^6),
-      numericInput("Beta prior Y parameter 2 (b)", "b2", value = 1, min = -10^6, max = 10^6),
-      numericInput("Replications", "reps", value = 10^5, min = -10^6, max = 10^6),
-      #numericInput("Number of successes (y)", "y", value = 3, min = -10^6, max = 10^6),
-      #numericInput("Number of trials (n)", "n", value = 7, min = -10^6, max = 10^6),
-      #numericInput("theta", "theta - for normal likelihood", value = 3, min = -10^6, max = 10^6),
-      #numericInput("sigma", "sigma (not sigma^2) - for normal likelihood", value = 7, min = -10^6, max = 10^6),#numericInput("alpha1", "Significance level", value = 0.01, min = 0, max = 1)
-      numericInput("h0", "Equality value (delta)", value = 0, min = -10^6, max = 10^6),
-      numericInput("alpha1", "Significance level", value = 0.05, min = 0, max = 1),
-      numericInput("power1", "Power level", value = 0.8, min = 0, max = 1),
-      selectInput("pooling", "Pooling method for standard deviations (for power):",
-                  #c("Binomial" = "rbinom", "Discrete uniform" = "rdunif","Geometric"="rgeom","Negative binomial"="rnbinom","Poisson"="rpois", "Beta" = rbeta, "Cauchy" = "rcauchy", "Chi-square" = "rchisq", "Exponential" = "rexp", "Gamma" = "rgamma", "Logistic" = "rlogis", "Lognormal" = "rlnorm", "Normal" = "rnorm", "Pareto" = "rpareto", "Uniform" = "runif", "Weibull" = "rweibull"),selected = "rnbinom"),
-                  c("Sqrt of sum of squared standard deviations" = "sqrtsum", "Alternative" = "alternative"),selected = "sqrtsum"),
-      numericInput("desiredpower", "Desired power", value = 0.8, min = 0, max = 1),
-      # selectInput("dist1", "Choose a prior and likelihood:",
-      #             #c("Binomial" = "rbinom", "Discrete uniform" = "rdunif","Geometric"="rgeom","Negative binomial"="rnbinom","Poisson"="rpois", "Beta" = rbeta, "Cauchy" = "rcauchy", "Chi-square" = "rchisq", "Exponential" = "rexp", "Gamma" = "rgamma", "Logistic" = "rlogis", "Lognormal" = "rlnorm", "Normal" = "rnorm", "Pareto" = "rpareto", "Uniform" = "runif", "Weibull" = "rweibull"),selected = "rnbinom"),
-      #             c("Binomial-Beta" = "binombeta", "Poisson-Gamma" = "poisgamma", "Normal-Normal" = "normnorm"),selected = "binombeta"),
-      
-      
+      selectInput(
+        "tails", "Tails:",
+        choices = c("Both" = "both", "Lower" = "lower", "Upper" = "upper"),
+        selected = "both"
+      ),
+      textInput("first", "First sample (comma-separated 0s and 1s)", "0,0,0,0,0,1,0,0,0,1"),
+      textInput("second", "Second sample (comma-separated 0s and 1s)", "1,1,0,0,0,1,0,0,0,1"),
+      numericInput("a1", "Beta prior X parameter 1 (a)", value = 1, min = 0, max = 10^6, step = 0.5),
+      numericInput("b1", "Beta prior X parameter 2 (b)", value = 1, min = 0, max = 10^6, step = 0.5),
+      numericInput("a2", "Beta prior Y parameter 1 (a)", value = 1, min = 0, max = 10^6, step = 0.5),
+      numericInput("b2", "Beta prior Y parameter 2 (b)", value = 1, min = 0, max = 10^6, step = 0.5),
+      numericInput("reps", "Replications", value = 10^5, min = 1000, max = 10^6, step = 1000),
+      numericInput("h0", "Equality value (delta)", value = 0, min = -1, max = 1, step = 0.05),
+      numericInput("alpha1", "Significance level", value = 0.05, min = 0, max = 1, step = 0.01),
+      numericInput("desiredpower", "Desired power", value = 0.8, min = 0, max = 1, step = 0.05)
     ),
-    
+
     mainPanel(
-      
-      #tableOutput("table1")
-      #textOutput("number1")
-      plotOutput(outputId = "distPlot")
-      
+      plotOutput(outputId = "distPlot", height = "460px")
     )
-    
   )
 )
 
 server <- function(input, output) {
-  
-  # filedefault <- reactive({
-  #   if (is.null(input$file1)) {
-  #     V1=c("Nikola Jokic","Bradley Beal","Luka Doncic","Damian Lillard","James Harden","Karl-Anthony Towns","Giannis Antetokounmpo","De'Aaron Fox","Trae Young","Paul George","Stephen Curry","Jayson Tatum","Kevin Durant","Donovan Mitchell","Nikola Vucevic","Bam Adebayo","Fred VanVleet","Zion Williamson","Shai Gilgeous-Alexander","Julius Randle","Devin Booker","Joel Embiid","Jrue Holiday","LeBron James","Collin Sexton","Domantas Sabonis","Ben Simmons","LaMelo Ball","Jimmy Butler","Dejounte Murray","Ja Morant","Khris Middleton","Deandre Ayton","DeMar DeRozan","Rudy Gobert","Zach LaVine","Brandon Ingram","Chris Paul","Tobias Harris","CJ McCollum","Kyrie Irving","Christian Wood","Terry Rozier","Jaylen Brown","Michael Porter","Montrezl Harrell","Anthony Edwards","Russell Westbrook","Caris LeVert","Buddy Hield","Anthony Davis","Tyrese Haliburton","Spencer Dinwiddie","Darius Garland","Lonzo Ball","Jalen Suggs","Kyle Lowry","Andrew Wiggins","RJ Barrett","Jakob Poeltl","Malcolm Brogdon","Cade Cunningham","Jarrett Allen","Derrick White","Clint Capela","Draymond Green","Pascal Siakam","Norman Powell","OG Anunoby","Jerami Grant","Harrison Barnes","D'Angelo Russell","Jusuf Nurkic","Devonte' Graham","Dennis Schroder","Jalen Green","Kemba Walker","Mikal Bridges","Eric Bledsoe","Reggie Jackson","Bojan Bogdanovic","Killian Hayes","Marcus Smart","Richaun Holmes","Nickeil Alexander-Walker","Joe Harris","Mike Conley","Tim Hardaway","Thaddeus Young","Myles Turner","Wendell Carter","Evan Fournier","Kristaps Porzingis","Isaac Okoro","Joe Ingles","P.J.Washington","Isaiah Stewart","Ivica Zubac","Robert Williams III","Jonathan Isaac","Saddiq Bey","Chris Boucher","Monte Morris","John Collins","Kevin Porter","Jonas Valanciunas","Robert Covington","Keldon Johnson","Brook Lopez","Daniel Theis","Jaren Jackson","Patrick Williams","Malik Beasley","Bogdan Bogdanovic","Seth Curry","Kyle Kuzma","Miles Bridges","Rui Hachimura","Scottie Barnes","Donte DiVincenzo","T.J.Warren","Steven Adams","Jordan Clarkson","Darius Bazley","Tyler Herro","Duncan Robinson","Gordon Hayward","Dillon Brooks","Kelly Olynyk","Doug McDermott","Brandon Clarke","Markelle Fultz","Ricky Rubio","Klay Thompson","Isaiah Roby","Thomas Bryant","Marcus Morris Sr.","Marvin Bagley III","Lauri Markkanen","Mitchell Robinson","T.J.McConnell","John Wall","Dorian Finney-Smith","Mason Plumlee","Aaron Gordon","Luguentz Dort","Derrick Rose","Cole Anthony","Kevin Huerter","Goran Dragic","Royce O'Neale","Aleksej Pokusevski","Alperen Sengun","Danny Green","Jalen Brunson","Talen Horton-Tucker","Otto Porter","Kelly Oubre","Reggie Bullock","Kyle Anderson","Terrence Ross","Jae Crowder","Bryn Forbes","Coby White","Bobby Portis","Chuma Okeke","Gary Trent","Tomas Satoransky","Cedi Osman","Nicolas Batum","Terance Mann")
-  #     V2=c("Den","Wsh","Dal","Por","Bkn","Min","Mil","Sac","Atl","LAC","GS","Bos","Bkn","Utah","Chi","Mia","Tor","NO","OKC","NY","Phx","Phi","Mil","LAL","Cle","Ind","Phi","Cha","Mia","SA","Mem","Mil","Phx","Chi","Utah","Chi","NO","Phx","Phi","Por","Bkn","Hou","Cha","Bos","Den","Wsh","Min","LAL","Ind","Sac","LAL","Sac","Wsh","Cle","Chi","Orl","Mia","GS","NY","SA","Ind","Det","Cle","SA","Atl","GS","Tor","Por","Tor","Det","Sac","Min","Por","NO","Bos","Hou","NY","Phx","Mem","LAC","Utah","Det","Bos","Sac","NO","Bkn","Utah","Dal","SA","Ind","Orl","NY","Dal","Cle","Utah","Cha","Det","LAC","Bos","Orl","Det","Tor","Den","Atl","Hou","NO","Por","SA","Mil","Hou","Mem","Chi","Min","Atl","Phi","Wsh","Cha","Wsh","Tor","Mil","Ind","Mem","Utah","OKC","Mia","Mia","Cha","Mem","Det","SA","Mem","Orl","Cle","GS","OKC","Wsh","LAC","Sac","Cle","NY","Ind","Hou","Dal","Cha","Den","OKC","NY","Orl","Atl","Tor","Utah","OKC","Hou","Phi","Dal","LAL","GS","Cha","Dal","Mem","Orl","Phx","SA","Chi","Mil","Orl","Tor","Chi","Cle","LAC","LAC")
-  #     V3=c("C","SG","PG","PG","PG/SG","C","PF","PG","PG","SG/SF","PG","SF/PF","SF/PF","PG/SG","C","PF/C","PG/SG","PF","PG/SG","PF","PG/SG","C","PG/SG","PG/SF/PF","PG/SG","PF","PG","PG","SG/SF","PG/SG","PG","SG/SF","C","SG/SF","C","SG","SF/PF","PG","SF/PF","SG","PG/SG","PF/C","PG/SG","SG/SF","SF/PF","PF/C","SG/SF","PG","SG/SF","SG/SF","PF","PG/SG","PG/SG","PG/SG","PG","PG/SG","PG","SG/SF","SG/SF","C","PG/SG","PG","C","PG/SG","C","PF","PF","SG/SF","SF/PF","SF/PF","SF/PF","PG/SG","C","PG/SG","PG","SG","PG","SF","PG/SG","PG","SF/PF","PG","PG/SG","PF/C","SG","SG/SF","PG","SG/SF","SF/PF/C","PF/C","C","SG/SF","PF/C","SF","SG/SF/PF","PF","PF/C","C","PF/C","SF/PF","SF","PF/C","PG","PF","PG/SG","C","SF/PF","SF/PF","C","PF/C","PF","SF/PF","SG/SF","SG/SF","PG/SG","SF/PF","SF/PF","SF/PF","SF/PF","PG/SG","SF","C","SG","SF/PF","PG/SG","SG/SF","SF","SG/SF","PF/C","SF/PF","PF/C","PG","PG","SG","PF","C","SF/PF","PF","PF","C","PG","PG","SF/PF","C","PF","SG/SF","PG","PG","SG/SF","PG","SF/PF","PF","C","SG/SF","PG","SG/SF","SF","SF/PF","SG/SF","SF/PF","SG/SF","SF/PF","PG/SG","PG","PF","PF","SG/SF","PG/SG","SF","SG/SF","SF")
-  #     V4=c("7126","6103","6036","6012","5996","5980","5929","5889","5755","5716","5691","5682","5619","5564","5559","5533","5531","5489","5406","5398","5359","5315","5284","5249","5216","5135","5132","5124","5122","5102","5089","5051","5020","5008","5007","5004","4991","4986","4928","4916","4908","4907","4888","4877","4855","4839","4831","4790","4757","4750","4722","4700","4687","4663","4640","4607","4601","4557","4535","4509","4502","4485","4475","4467","4466","4438","4431","4419","4355","4338","4316","4315","4293","4279","4273","4272","4271","4247","4223","4119","4100","4099","4085","4084","4083","4074","4072","4072","4054","4049","4048","4047","4046","4036","4030","4020","4015","3999","3998","3961","3925","3925","3922","3918","3910","3908","3906","3886","3869","3856","3854","3836","3829","3824","3820","3815","3793","3754","3747","3723","3707","3697","3678","3677","3676","3665","3644","3636","3628","3611","3572","3568","3543","3537","3528","3520","3509","3495","3444","3439","3437","3429","3422","3420","3413","3413","3384","3362","3348","3342","3315","3309","3296","3294","3273","3262","3260","3259","3259","3258","3253","3235","3216","3210","3195","3194","3172","3151","3142","3122","3122")
-  #     data.frame(V1,V2,V3,V4)
-  #   } else {
-  #     read.csv(input$file1$datapath,header=F)
-  #   }
-  # })
-  
-  #output$table1 <- renderText({ 
+
+  parse_binary_sample <- function(txt, label) {
+    validate(
+      need(!is.null(txt) && nzchar(trimws(txt)), paste(label, "cannot be empty."))
+    )
+    tokens <- trimws(strsplit(txt, ",")[[1]])
+    tokens <- tokens[nzchar(tokens)]
+    validate(
+      need(length(tokens) >= 2, paste(label, "must contain at least 2 values (0 or 1)."))
+    )
+    vals <- suppressWarnings(as.numeric(tokens))
+    validate(
+      need(
+        !anyNA(vals) && all(vals %in% c(0, 1)),
+        paste(label, "must contain only 0s and 1s separated by commas.")
+      )
+    )
+    vals
+  }
+
+  fmt_bound <- function(x, digits = 4) {
+    if (is.infinite(x)) {
+      if (x > 0) "Inf" else "-Inf"
+    } else {
+      val <- round(x, digits)
+      if (val == 0) val <- 0
+      sprintf(paste0("%.", digits, "f"), val)
+    }
+  }
+
   output$distPlot <- renderPlot({
-    
-    #n.socks.simulator = match.fun(input$dist1)
-    
-    first = input$first
-    second = input$second
-    Xvalues = as.numeric(strsplit(first,",")[[1]])
-    Yvalues = as.numeric(strsplit(second,",")[[1]])
-    
-    
-    # `finite support` = list("binomial","uniform","hypergeometric")
+    Xvalues <- parse_binary_sample(input$first, "First sample")
+    Yvalues <- parse_binary_sample(input$second, "Second sample")
+
+    alpha <- input$alpha1
+    desiredpower <- input$desiredpower
+    h0 <- input$h0
+    tails <- input$tails
+    a1 <- input$a1
+    b1 <- input$b1
+    a2 <- input$a2
+    b2 <- input$b2
+    reps <- input$reps
+
+    # Guard against out-of-range values typed manually into numericInput
+    validate(
+      need(is.finite(alpha) && alpha > 0 && alpha < 1, "Significance level must be strictly between 0 and 1."),
+      need(is.finite(desiredpower) && desiredpower > 0 && desiredpower < 1, "Desired power must be strictly between 0 and 1."),
+      need(is.finite(h0) && h0 >= -1 && h0 <= 1, "Equality value (delta) must be between -1 and 1."),
+      need(
+        is.finite(a1) && a1 > 0 && is.finite(b1) && b1 > 0 &&
+          is.finite(a2) && a2 > 0 && is.finite(b2) && b2 > 0,
+        "Beta prior parameters (a1, b1, a2, b2) must all be strictly positive (> 0)."
+      ),
+      need(is.finite(reps) && reps >= 1000 && reps <= 10^6, "Replications must be between 1,000 and 1,000,000.")
+    )
+    reps <- as.integer(round(reps))
+
     n1 <- length(Xvalues)
-    s1 = sd(Xvalues)
-    
     n2 <- length(Yvalues)
-    s2 = sd(Yvalues) # standard dev
-    X = sum(Xvalues)
-    
-    # First test
-    # H0: p-q=delta
-    # H1: p-q!=delta
-    
-    # 
-    # #set.seed(1)
-    # #if(input$dist1 %in% c("rpois","rgeom")) {
-    # if(input$dist1 %in% c("rpois","rgeom","rexp")) {
-    #   set = n.socks.simulator(replications,n1)#,s1)
-    # } else {
-    #   set = n.socks.simulator(replications,n1,s1)
-    # }
-    alpha = input$alpha1
-    dist1 = "rbinom"#input$dist1
-    Y = sum(Yvalues)
-    h0 = input$h0
-    p.hat = X/n1
-    q.hat = Y/n2
-    tails = input$tails
-    
+    X <- sum(Xvalues)
+    Y <- sum(Yvalues)
+    p.hat <- X / n1
+    q.hat <- Y / n2
+    diff_hat <- p.hat - q.hat
+
     # =========================================
-    # Test statistic
+    # Frequentist two-proportion z-test
+    # H0: p1 - p2 = delta
     # =========================================
-    if (dist1=="rnorm") {
-      teststat = (X-Y-h0)/sqrt(s1^2/n1+s2^2/n2)
-    } else if (dist1 == "rbinom") {
-      #teststat = (p.hat-h0)/sqrt(h0*(1-h0)/n1)
-      p.tilde = (X+Y)/(n1+n2)
-      teststat = ifelse(h0==0,(p.hat-q.hat-h0)/sqrt((p.tilde)*(1-p.tilde)*(1/n1+1/n2)),(p.hat-q.hat-h0)/sqrt((p.hat)*(1-p.hat)/n1+(q.hat)*(1-q.hat)/n2))
-      #teststat = (p.hat-q.hat-h0)/sqrt((p.hat)*(1-p.hat)/n1+(q.hat)*(1-q.hat)/n2)
-    } else if (dist1 == "rnorm2") {
-      # Commented out part is t-test for difference between two normal means with variances unknown but equal
-      pooled.sample.var = ((n1-1)*s1^2+(n2-1)*s2^2)/(n1+n2-2)
-      teststat = (X-Y-h0)/sqrt((pooled.sample.var)*(1/n1+1/n2))
-    }
-    
-    
-    
-    # crit = c(quantile(set,alpha/2),quantile(set,1-alpha/2))
-    # hist(set,main=paste0("Estimated mean is ",round(mean(set))," and sd is ",round(sd(set)),"."),xlab=paste0("95% interval is [",round(crit[1]),",",round(crit[2]),"]. Variance is ",round(var(set)),"."))#,breaks="FD")
-    # abline(v=mean(set),lwd=2,col='red')
-    set1 = rnorm(50000)
-    
-    #variable = ifelse(dist1=="rnorm","mean","p")
-    if (dist1 %in% c("rnorm2","rnorm")) {variable="mean"} else {variable="p"}
-    
-    # =========================================
-    # Critical value given tails
-    # =========================================
-    if (tails=="both"){
-      test = paste0(variable," != ",h0)
-      #criticalvalue = ifelse(dist1=="rnorm",qt((1-(alpha/2)),n1-1),qt((1-(alpha/2)))) # or abs(qt(alpha/2))
-      if (dist1=="rnorm") {
-        #criticalvalue = qt((1-(alpha/2)),n1-1)
-        criticalvalue = qt((1-(alpha/2)),n1+n2-2)
-      } else if (dist1 == "rbinom") {
-        criticalvalue = qnorm((1-(alpha/2)))
-      } else if (dist1 == "rnorm2") {
-        criticalvalue = qt((1-(alpha/2)),n1+n2-2)
-      }
-      criticalregion = c(-1,1)*criticalvalue
-      p.value = 2*(1-pt(abs(teststat),n1+n2-2)) # I think this is correct for two-sided; the one-sided ones should be correct
-      #p.value = 2*(1-pt(abs(teststat),n1+n2-2)) # I think this is correct for two-sided; the one-sided ones should be correct
-    } else if (tails=="lower") {
-      test = paste0(variable," < ",h0)
-      #criticalvalue = ifelse(dist1=="rnorm",qt((1-(alpha)),n1-1),qt((1-(alpha))))
-      if (dist1=="rnorm") {
-        #criticalvalue = qt((1-(alpha/2)),n1-1)
-        criticalvalue = qt((1-(alpha/2)),n1+n2-2)
-      } else if (dist1 == "rbinom") {
-        criticalvalue = qnorm((1-(alpha)))
-      } else if (dist1 == "rnorm2") {
-        criticalvalue = qt((1-(alpha)),n1+n2-2)
-      }
-      criticalregion = -1*criticalvalue
-      p.value = (1-pt(abs(teststat),n1+n2-2))
-      #p.value = (1-pt(abs(teststat),n1+n2-2))
+    se_ci <- sqrt(p.hat * (1 - p.hat) / n1 + q.hat * (1 - q.hat) / n2)
+
+    if (h0 == 0) {
+      p.tilde <- (X + Y) / (n1 + n2)
+      se_test <- sqrt(p.tilde * (1 - p.tilde) * (1 / n1 + 1 / n2))
     } else {
-      test = paste0(variable," > ",h0)
-      #criticalvalue = ifelse(dist1=="rnorm",qt((1-(alpha)),n1-1),qt((1-(alpha))))
-      if (dist1=="rnorm") {
-        #criticalvalue = qt((1-(alpha/2)),n1-1)
-        criticalvalue = qt((1-(alpha/2)),n1+n2-2)
-      } else if (dist1 == "rbinom") {
-        criticalvalue = qnorm((1-(alpha/2)))
-      } else if (dist1 == "rnorm2") {
-        criticalvalue = qt((1-(alpha/2)),n1+n2-2)
-      }
-      criticalregion = criticalvalue
-      p.value = (1-pt(abs(teststat),n1+n2-2))
-      #p.value = (1-pt(abs(teststat),n1+n2-2))
+      se_test <- se_ci
     }
-    
+
+    validate(
+      need(
+        se_test > 0,
+        "Standard error is 0 (no variance in the samples). Add variation to compute the test statistic."
+      )
+    )
+
+    teststat <- (diff_hat - h0) / se_test
+
     # =========================================
-    # Decision rule
+    # Critical value, p-value, decision, and CI
     # =========================================
-    if (abs(teststat)<=criticalvalue) {
-      decision=paste0("Do not reject null hypothesis as |",round(teststat,3),"| <= ",round(criticalvalue,3))
-    } else{
-      decision=paste0("Reject null hypothesis as |",round(teststat,3),"| > ",round(criticalvalue,3))
-    }
-    
-    # =========================================
-    # Power
-    # =========================================
-    power1 = input$power1
-    
-    pooledsdtest = input$pooling
-    
-    s1=sd(Xvalues)
-    s2=sd(Yvalues)
-    
-    if (dist1 %in% c("rnorm2","rnorm")) {
-      # normal case
-      if (pooledsdtest=="sqrtsum"){
-        pooledsd = sqrt((s1^2+s2^2)/2)
-        effectsize = (X-Y)/pooledsd
-        #effectsize = abs(mu_1-mu_2)/sigma
-      } else if (pooledsdtest=="alternative") {
-        pooledsd = sqrt((s1^2+s2^2)/2)
-        effectsize = (X-Y)/pooledsd
-        #effectsize = abs(mu_1-mu_2)/sigma
-      }
-    } else {
-      # binomial case
-      if (pooledsdtest=="sqrtsum"){
-        #(n1*X/n1-n2*Y/n2)/sqrt((1/2)*(X*(1-X/n1)+Y*(1-Y/n2)))
-        pooledsd = sqrt((1/2)*(X*(1-X/n1)+Y*(1-Y/n2)))
-        effectsize = (X-Y)/pooledsd
-        #effectsize = abs(p1-p2)/sqrt((p)*(1-p))
-      } else if (pooledsdtest=="alternative") {
-        pooledsd = sqrt(((n1-1)*s1^2+(n2-1)*s2^2)/(n1+n2-2))
-        effectsize = (X-Y)/pooledsd
-        #effectsize = abs(p1-p2)/sqrt((p)*(1-p))
-        # np cancels out n and p=X/n (tick)
-      }
-    }
-    
-    # =========================================
-    # Power: from one sample code
-    # =========================================
-    #library("pwr")
-    desiredpower = input$desiredpower
-    #sampletype=input$sampletype
-    sampletype="two.sample"
-    sides = ifelse(tails=="both","two.sided","one.sided")
-    
-    if (dist1 %in% c("rnorm","rnorm2")) {
-      mean.t = sum(Yvalues)
-      mean.t2 = sum(Xvalues)
-      sd.t = pooledsd #sd(Xvalues)
-      delta1 = abs(mean.t2-mean.t) # abs?
-      #powerfn = power.t.test(n=n1,delta=delta1,sd=sd.t,sig.level=alpha,type=sampletype,alternative=sides)
-      powerfn2 = power.t.test(delta=delta1,sd=sd.t,sig.level=alpha,power=desiredpower,type=sampletype,alternative=sides)
-    } else if (dist1=="rbinom") {
-      if (tails=="both") {
-        sided="two.sided"
-      } else if (tails=="upper") {
-        sided="greater"
+    if (tails == "both") {
+      test <- paste0("p1 - p2 != ", h0)
+      criticalvalue <- qnorm(1 - alpha / 2)
+      criticalregion <- c(-criticalvalue, criticalvalue)
+      p.value <- 2 * pnorm(-abs(teststat))
+      decision <- if (abs(teststat) > criticalvalue) {
+        paste0("Reject H0 as |", round(teststat, 3), "| > ", round(criticalvalue, 3))
       } else {
-        sided="less"
+        paste0("Do not reject H0 as |", round(teststat, 3), "| <= ", round(criticalvalue, 3))
       }
-      #effectsize = ES.h(p.hat,h0)
-      #effectsize = ES.h(h0,p.hat)
-      #powerfn = pwr.p.test(h = effectsize, n = n1, sig.level = alpha, alternative = sided)
-      #powerfn2 = pwr.p.test(h = effectsize, sig.level = alpha, power = desiredpower, alternative = sided)
-      #power2 = mean(c(1 - pbinom((qbinom((1-alpha), n1, h0)), n1, p.hat),1 - pbinom((qbinom((1-alpha), n1, h0)-1), n1, p.hat)))
-      X1 = sum(Xvalues)
-      #n1 = n1#length(Xvalues)
-      Y1 = sum(Yvalues)
-      #n2 = n2#length(Yvalues)
-      powerfn2 = power.prop.test(p1 = X1/n1, p2 = Y1/n2, sig.level = alpha, power = desiredpower, alternative = sides)
+      ci <- c(diff_hat - criticalvalue * se_ci, diff_hat + criticalvalue * se_ci)
+      sides <- "two.sided"
+    } else if (tails == "lower") {
+      test <- paste0("p1 - p2 < ", h0)
+      criticalvalue <- qnorm(1 - alpha)
+      criticalregion <- -criticalvalue
+      p.value <- pnorm(teststat)
+      decision <- if (teststat < criticalregion) {
+        paste0("Reject H0 as ", round(teststat, 3), " < ", round(criticalregion, 3))
+      } else {
+        paste0("Do not reject H0 as ", round(teststat, 3), " >= ", round(criticalregion, 3))
+      }
+      ci <- c(-Inf, diff_hat + criticalvalue * se_ci)
+      sides <- "one.sided"
+    } else {
+      test <- paste0("p1 - p2 > ", h0)
+      criticalvalue <- qnorm(1 - alpha)
+      criticalregion <- criticalvalue
+      p.value <- pnorm(teststat, lower.tail = FALSE)
+      decision <- if (teststat > criticalregion) {
+        paste0("Reject H0 as ", round(teststat, 3), " > ", round(criticalregion, 3))
+      } else {
+        paste0("Do not reject H0 as ", round(teststat, 3), " <= ", round(criticalregion, 3))
+      }
+      ci <- c(diff_hat - criticalvalue * se_ci, Inf)
+      sides <- "one.sided"
     }
-    
-    
-    
-    #https://www.youtube.com/watch?v=7xghHcmQC50&ab_channel=EdBoone
-    #power.t.test(n=12,delta=0.23,sd=1.32,sig.level=0.01,type="one.sample",alternative="one.sided")
-    #power.t.test(delta=0.23,sd=1.32,sig.level=0.01,power=0.8,type="one.sample",alternative="one.sided")
-    
-    # pwr.p.test(h = effectsize, n = n1, sig.level = alpha, alternative = sided)
-    # pwr.p.test(h = effectsize, sig.level = alpha, power = desiredpower, alternative = sided)
-    
-    #1 - pbinom(qbinom(.95, 64, .5), 64, .6)
-    #https://stats.stackexchange.com/questions/485577/power-analysis-for-binomial-test
-    #https://stats.stackexchange.com/questions/38439/power-analysis-for-binomial-data-when-the-null-hypothesis-is-that-p-0
-    # alpha=0.05;n1=64; h0=0.5
-    # 1 - pbinom(qbinom((1-alpha), n1, h0), n1, .6)
-    # sum(dbinom((qbinom((1-alpha), n1, h0)+1):n1, n1, 0.6))
-    # 
-    # 1 - pbinom((qbinom((1-alpha), n1, h0)-1), n1, .6)
-    # sum(dbinom(qbinom((1-alpha), n1, h0):n1, n1, 0.6))
-    
+
     # =========================================
-    # these next few bits are for confidence intervals (optional)
-    
-    if ((dist1 %in% c("rnorm","rnorm2"))&(tails=="both")) {
-      ci=c((X-Y)-criticalvalue*sqrt((s1)^2/n1+(s2)^2/n2),(X-Y)+criticalvalue*sqrt((s1)^2/n1+(s2)^2/n2))
-    } else if ((dist1 %in% c("rnorm","rnorm2"))&(tails=="upper")) {
-      ci=c((X-Y)-criticalvalue*sqrt((s1)^2/n1+(s2)^2/n2),(X-Y)-criticalvalue*sqrt((s1)^2/n1+(s2)^2/n2)+100000)
-    } else if ((dist1 %in% c("rnorm","rnorm2"))&(tails=="lower")) {
-      ci=c((X-Y)+criticalvalue*sqrt((s1)^2/n1+(s2)^2/n2)-100000,(X-Y)+criticalvalue*sqrt((s1)^2/n1+(s2)^2/n2))
-    } else if ((dist1=="rbinom")&(tails=="both")) {
-      ci=c((p.hat-q.hat)-criticalvalue*sqrt((p.hat)*(1-p.hat)/n1+(q.hat)*(1-q.hat)/n2),(p.hat-q.hat)+criticalvalue*sqrt((p.hat)*(1-p.hat)/n1+(q.hat)*(1-q.hat)/n2))
-    } else if ((dist1=="rbinom")&(tails=="upper")) {
-      ci=c((p.hat-q.hat)+criticalvalue*sqrt((p.hat)*(1-p.hat)/n1+(q.hat)*(1-q.hat)/n2),(p.hat-q.hat)+criticalvalue*sqrt((p.hat)*(1-p.hat)/n1+(q.hat)*(1-q.hat)/n2)+100000)
-    } else if ((dist1=="rbinom")&(tails=="lower")) {
-      ci=c((p.hat-q.hat)-criticalvalue*sqrt((p.hat)*(1-p.hat)/n1+(q.hat)*(1-q.hat)/n2)-100000,(p.hat-q.hat)-criticalvalue*sqrt((p.hat)*(1-p.hat)/n1+(q.hat)*(1-q.hat)/n2))
-    }
-    
-    if (abs(ci[1])>50000) {
-      ci1=round(ci[1])
+    # Power / sample size calculation
+    # =========================================
+    # Treats the observed proportions as the true ones
+    effect <- diff_hat - h0
+    power_label <- paste0("Sample size per group for ", round(desiredpower * 100), "% power: ")
+
+    if (abs(effect) < 1e-9) {
+      power_text <- paste0(power_label, "N/A (observed difference equals delta)")
+    } else if ((tails == "upper" && effect < 0) || (tails == "lower" && effect > 0)) {
+      power_text <- paste0(power_label, "N/A (observed difference is in the opposite direction to H1)")
     } else {
-      ci1=round(ci[1],4)
+      if (h0 == 0) {
+        n_needed <- tryCatch(
+          power.prop.test(
+            p1 = p.hat,
+            p2 = q.hat,
+            sig.level = alpha,
+            power = desiredpower,
+            alternative = sides
+          )$n,
+          error = function(e) NA_real_
+        )
+      } else {
+        # power.prop.test() only covers delta = 0, so use the unpooled z-test formula
+        z_sum <- criticalvalue + qnorm(desiredpower)
+        var_sum <- p.hat * (1 - p.hat) + q.hat * (1 - q.hat)
+        n_needed <- if (z_sum > 0) z_sum^2 * var_sum / effect^2 else NA_real_
+      }
+      power_text <- paste0(power_label, if (is.finite(n_needed)) ceiling(n_needed) else "N/A")
     }
-    
-    if (abs(ci[2])>50000) {
-      ci2=round(ci[2])
+
+    # =========================================
+    # Bayesian Beta-Binomial posterior & predictive CIs
+    # =========================================
+    newa1 <- a1 + X
+    newb1 <- b1 + n1 - X
+    newa2 <- a2 + Y
+    newb2 <- b2 + n2 - Y
+
+    newtheta1 <- rbeta(reps, newa1, newb1)
+    newtheta2 <- rbeta(reps, newa2, newb2)
+    Delta_theta <- newtheta1 - newtheta2
+
+    newy1 <- rbinom(reps, n1, newtheta1)
+    newy2 <- rbinom(reps, n2, newtheta2)
+    Delta_y <- newy1 - newy2
+
+    if (tails == "both") {
+      bi <- quantile(Delta_theta, c(alpha / 2, 1 - alpha / 2), names = FALSE)
+      yi <- quantile(Delta_y, c(alpha / 2, 1 - alpha / 2), names = FALSE)
+    } else if (tails == "lower") {
+      bi <- c(-1, quantile(Delta_theta, 1 - alpha, names = FALSE))
+      yi <- c(-n2, quantile(Delta_y, 1 - alpha, names = FALSE))
     } else {
-      ci2=round(ci[2],4)
+      bi <- c(quantile(Delta_theta, alpha, names = FALSE), 1)
+      yi <- c(quantile(Delta_y, alpha, names = FALSE), n1)
     }
-    
-    # ===================================
-    # Bayesian stuff
-    # ===================================
-    
-    dist1="binombeta"#input$dist1
-    a1=input$a1
-    b1=input$b1
-    a2=input$a2
-    b2=input$b2
-    #X=sum(Xvalues)#input$y
-    #Y=sum(Yvalues)#input$y
-    #n1,.n2=#input$n
-    reps=input$reps
-    
-    #if (dist1=="binombeta") {
-    # newmean = (a+y)/(a+b+n)
-    # plot(density(rbeta(reps,a+y,b+n-y)),lwd=2,main=paste0("Binomial-Beta, mean = ",round(newmean,2)))
-    # lines(density(rbeta(reps,a,b)),col="grey",lty=2,lwd=1)
-    # abline(v=newmean,col="red",lty=2)
-    # legend("topleft",c("Posterior","Prior"),col=c("black","grey"),lty=c(1,2), lwd=c(1,2))
-    newa1=a1+X
-    newb1=b1+n1-X
-    newmean1 = (a1+X)/(a1+b1+n1)
-    
-    newa2=a2+Y
-    newb2=b2+n2-Y
-    newmean2 = (a2+Y)/(a2+b2+n2)
-    
-    # theta1 ~ beta(1,1); // uniform prior
-    # theta2 ~ beta(1,1); // uniform prior
-    #Delta_theta = theta1 - theta2;
-    
-    newtheta1 = rbeta(reps,newa1,newb1)
-    newtheta2 = rbeta(reps,newa2,newb2)
-    Delta_theta = newtheta1-newtheta2
-    
-    
-    bi1=quantile(Delta_theta,alpha/2)
-    bi2=quantile(Delta_theta,1-(alpha/2))
-    
-    # y1 ~ bernoulli(theta1); // likelihood
-    # y2 ~ bernoulli(theta2); // likelihood
-    newy1 = rbinom(reps,n1,newtheta1)
-    newy2 = rbinom(reps,n2,newtheta2)
-    Delta_y = newy1-newy2
-    
-    yi1=quantile(Delta_y,alpha/2)
-    yi2=quantile(Delta_y,1-(alpha/2))
-    
-    
-    # } #else if (dist1=="poisgamma") {
-    #   # rgamma shape and rate seem correct (defaults)
-    #   newmean = (a+y)/(b+n)
-    #   plot(density(rgamma(reps,a+y,b+n)),lwd=2,main=paste0("Poisson-Gamma, mean = ",round(newmean,2)))
-    #   lines(density(rgamma(reps,a,b)),col="grey",lty=2,lwd=1)
-    #   abline(v=newmean,col="red",lty=2)
-    #   legend("topleft",c("Posterior","Prior"),col=c("black","grey"),lty=c(1,2), lwd=c(1,2))
-    # } else if (dist1=="normnorm") {
-    #   mu=a
-    #   tau=b
-    #   theta=input$theta
-    #   sigma=input$sigma
-    #   mu2 = (y/sigma^2+mu/tau^2)/(n/sigma^2+1/tau^2)
-    #   tau2 = 1/sqrt(n/sigma^2+1/tau^2)
-    #   plot(density(rnorm(reps,mu2,tau2)),lwd=2,main=paste0("DOUBLE CHECK, mean = ",round(mu2,2)))
-    #   lines(density(rgamma(reps,mu,tau)),col="grey",lty=2,lwd=1)
-    #   abline(v=mu2,col="red",lty=2)
-    #   legend("topleft",c("Posterior","Prior"),col=c("black","grey"),lty=c(1,2), lwd=c(1,2))
-    # }
-    
-    # note: prior sample size is a+b in binombeta and b in poisgamma
-    # in poisson-gamma there are no 'failures', just prior sample size and new sample size
-    # y=sum(y_i)
-    
-    # in binombeta, y<=n, but in poisgamma y can be larger than n
-    
-    # note also:
-    # E[beta]=a/(a+b)
-    # E[gamma]=a/b
-    
-    # ===================================
+
+    # =========================================
     # Plotting
-    # ===================================
-    # Code if you want p-value and CI
-    #plot(density(set1),main=decision,xlab=c(paste0("Alternative hypothesis: ",test, ", p-value: ",round(p.value,4)),paste0(((1-alpha)*100),"% CI: [",ci1,",",ci2,"]"," may not be accurate for one-sided, large numbers proxy for inf")))#,ylab=paste0("Note: large numbers proxy for -inf or +inf"))
-    #plot(density(set1),main=decision,xlab=c(paste0("Alternative hypothesis: ",test, ", p-value: ",round(p.value,4)),paste0(((1-alpha)*100))),ylab=round(n1+n2-2))
-    #plot(density(set1),main=decision)
-    plot(density(set1),main=c(decision),ylab=paste0("Sample size required for ",round(desiredpower*100), "% Power: ",ceiling(powerfn2$n)),xlab=paste0(((1-alpha)*100),"% CI: [",ci1,",",ci2,"]","Bayes CI: [",bi1,",",bi2,"]","Bayes y CI: [",yi1,",",yi2,"]",", p-value: ",round(p.value,4)))
-    #xlab=paste0("Very rough frequentist probability of being significant: ",round(1-p.value,3))
-    #, " or ",round(exp(1/p.value)/(1+exp(1/p.value)),3)
-    #ylab=c(paste0("Alternative hypothesis: ",test, ", p-value: ",round(p.value,4)))
-    
-    # Code if you just want p-value only
-    #plot(density(set1),main=c(decision),xlab=c(paste0("Alternative hypothesis: ",test, ", p-value: ",round(p.value,4))))
-    #xlab=c(paste0("Alternative hypothesis: ",test, ", p-value: ",round(p.value,4)),paste0(((1-alpha)*100),"% CI: [",ci1,",",ci2,"]"," may not be accurate for one-sided, large numbers proxy for inf")))#,xlab=paste0("Note: large numbers proxy for -inf or +inf"))
-    abline(v=criticalregion,lwd=2,col='red')
-    abline(v=teststat,lwd=2,col='blue')
-    legend("topleft",c("Critical value","Test statistic"),col=c("red","blue"), lwd=2)
+    # =========================================
+    x_max <- max(4, abs(criticalregion), abs(teststat)) * 1.15
+    x_grid <- seq(-x_max, x_max, length.out = 500)
+    y_vals <- dnorm(x_grid)
+
+    conf_pct <- round((1 - alpha) * 100, 2)
+    freq_ci_str <- paste0(conf_pct, "% Freq CI: [", fmt_bound(ci[1]), ", ", fmt_bound(ci[2]), "]")
+    bayes_theta_str <- paste0(conf_pct, "% Bayes theta diff CI: [", fmt_bound(bi[1]), ", ", fmt_bound(bi[2]), "]")
+    bayes_y_str <- paste0(conf_pct, "% Bayes predictive y diff CI: [", fmt_bound(yi[1], 2), ", ", fmt_bound(yi[2], 2), "]")
+
+    old_par <- par(mar = c(6.5, 4.5, 4.2, 1.5))
+    on.exit(par(old_par), add = TRUE)
+
+    plot(
+      x_grid, y_vals,
+      type = "l",
+      lwd = 2,
+      xlim = c(-x_max, x_max),
+      ylim = c(0, max(y_vals) * 1.18),
+      main = "",
+      xlab = paste0("z-statistic  |  H1: ", test, "  |  p-value = ", format.pval(p.value, digits = 4, eps = 0.0001)),
+      ylab = "Standard normal density"
+    )
+    title(main = decision, line = 2.2)
+    mtext(power_text, side = 3, line = 0.6, cex = 0.9)
+    mtext(paste0(freq_ci_str, "  |  ", bayes_theta_str), side = 1, line = 4.2, cex = 0.85)
+    mtext(bayes_y_str, side = 1, line = 5.3, cex = 0.85)
+
+    abline(v = criticalregion, lwd = 2, col = "red")
+    abline(v = teststat, lwd = 2, col = "blue")
+    legend("topleft", legend = c("Critical value", "Test statistic"), col = c("red", "blue"), lwd = 2, bty = "n")
   })
-  
 }
 
 shinyApp(ui = ui, server = server)
-
