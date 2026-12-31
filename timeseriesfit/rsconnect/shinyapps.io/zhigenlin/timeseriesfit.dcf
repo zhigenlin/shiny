@@ -1,0 +1,11 @@
+name: timeseriesfit
+title:
+username: zhigenlin
+account: zhigenlin
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 18677116
+appGuid:
+bundleId: 13002578
+url: https://zhigenlin.shinyapps.io/timeseriesfit/
+version: 1
