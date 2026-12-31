@@ -39,7 +39,7 @@ default_series[52] <- 3   # deliberate outlier
 
 ui <- fluidPage(
   
-  titlePanel("Time Series Model Diagnostics"),
+  titlePanel("Time series part 2: Choose your model"),
   
   sidebarLayout(
     
@@ -60,7 +60,12 @@ ui <- fluidPage(
     
     mainPanel(
       plotOutput("distPlot"),
-      tableOutput("table1"),
+      h4("Point accuracy"),
+      tableOutput("pointTable"),
+      h4("Interval accuracy (95%)"),
+      tableOutput("intervalTable"),
+      h4("Distribution accuracy"),
+      tableOutput("distributionTable"),
       p("Outliers adjusted by default, see outliers app."),
     )
   )
@@ -81,7 +86,7 @@ server <- function(input, output) {
     switch(input$freq, month = 12, quarter = 4, year = 1)
   })
   
-  # Everything is fitted once here, then shared by the plot and the table
+  # Everything is fitted once here, then shared by the plot and the tables
   results <- reactive({
     
     values <- raw_values()
@@ -207,24 +212,28 @@ server <- function(input, output) {
       guides(colour = guide_legend(title = "Forecast"))
   })
   
-  output$table1 <- renderTable({
+  output$pointTable <- renderTable({
     res <- results()
-    
-    a1 <- res$fc %>%
+    res$fc %>%
       accuracy(res$series, measures = point_accuracy_measures) %>%
-      select(.model, .type, RMSE, MAE, MAPE, MASE) %>%
+      select(.model, RMSE, MAE, MAPE, MASE) %>%
       arrange(RMSE)
-    a2 <- res$fc %>%
+  }, digits = 4)
+  
+  output$intervalTable <- renderTable({
+    res <- results()
+    res$fc %>%
       accuracy(res$series, measures = interval_accuracy_measures, level = 95) %>%
+      select(-.type) %>%
       arrange(winkler)
-    a3 <- res$fc %>%
+  }, digits = 4)
+  
+  output$distributionTable <- renderTable({
+    res <- results()
+    res$fc %>%
       accuracy(res$series, measures = distribution_accuracy_measures) %>%
+      select(-.type) %>%
       arrange(CRPS)
-    
-    names(a1)[2] <- "Point Accuracy"
-    names(a2)[2] <- "Interval Accuracy"
-    names(a3)[2] <- "Distribution Accuracy"
-    data.frame(a1, a2, a3)
   }, digits = 4)
 }
 

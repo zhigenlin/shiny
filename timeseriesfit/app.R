@@ -32,18 +32,42 @@ default_series <- c(
 )
 default_series[52] <- 3   # deliberate outlier
 
+is_valid_count <- function(x, min_val, max_val = .Machine$integer.max) {
+  length(x) == 1L && is.numeric(x) && is.finite(x) &&
+    x == floor(x) && x >= min_val && x <= max_val
+}
+
+with_local_seed <- function(seed, expr) {
+  has_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  if (has_seed) {
+    old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+  }
+  on.exit({
+    if (has_seed) {
+      assign(".Random.seed", old_seed, envir = globalenv())
+    } else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
+      rm(".Random.seed", envir = globalenv())
+    }
+  }, add = TRUE)
+  set.seed(seed)
+  force(expr)
+}
+
 # ======================================================================
-# All of the modelling, in one plain function.
+# The modelling, in two plain functions.
+# fit_models() is the slow part. choose_model() only applies the weights, so
+# changing a weight in the app doesn't refit anything.
+#
 # Testable directly in the console:
 #
-#   res <- run_analysis(default_series, "month", as.Date("1991-07-01"),
-#                       seasonal = TRUE, adjust = TRUE, testperiod = 12,
-#                       weights = c(1, 1, 1) / 3)
+#   fits <- fit_models(default_series, "month", as.Date("1991-07-01"),
+#                      seasonal = TRUE, adjust = TRUE, testperiod = 12)
+#   res <- choose_model(fits, weights = c(1, 1, 1) / 3)
 #   res$scores
 #   res$chosen
 # ======================================================================
-run_analysis <- function(values, freq_name, startdate, seasonal, adjust,
-                         testperiod, weights) {
+fit_models <- function(values, freq_name, startdate, seasonal, adjust,
+                       testperiod) {
   
   freq <- switch(freq_name, month = 12, quarter = 4, year = 1)
   use_season <- seasonal && freq > 1
@@ -61,12 +85,22 @@ run_analysis <- function(values, freq_name, startdate, seasonal, adjust,
   series_raw <- tsibble(Time = time_index, Value = values, index = Time)
   
   # Split before outlier adjustment and Box-Cox estimation to prevent train/test leakage
-  series.training <- series_raw[seq_len(n_obs - testperiod), ]
+  raw_training <- series_raw[seq_len(n_obs - testperiod), ]
+  series.training <- raw_training
   series.test <- series_raw[(n_obs - testperiod + 1):n_obs, ]
+  # Include the final training observation so the dashed test line connects seamlessly
+  test_plot <- series_raw[(n_obs - testperiod):n_obs, ]
   
   # ==============================
   # 1. Outlier adjustment (training set only)
   # ==============================
+  outliers_tbl <- tibble(
+    Time = series.training$Time[0],
+    Original = numeric(),
+    Adjusted = numeric()
+  )
+  outliers_skipped <- FALSE
+  
   if (adjust) {
     n_train <- nrow(series.training)
     stl_period <- if (use_season) freq else 1
@@ -76,34 +110,54 @@ run_analysis <- function(values, freq_name, startdate, seasonal, adjust,
       as_tibble()
     
     r <- stl_parts$remainder
-    limits <- quantile(r, c(0.25, 0.75)) + c(-3, 3) * IQR(r)
-    is_outlier <- r < limits[1] | r > limits[2]
-    is_outlier[n_train] <- FALSE   # can't interpolate the final training point
+    limits <- quantile(r, c(0.25, 0.75), na.rm = TRUE) + c(-3, 3) * IQR(r, na.rm = TRUE)
+    is_outlier <- !is.na(r) & (r < limits[1] | r > limits[2])
+    # The final training point can be adjusted too. Forecasts start from it, so an
+    # outlier there would shift all of them. The catch: a genuine jump at the very
+    # end is smoothed away as well. To protect it, add: is_outlier[n_train] <- FALSE
     
     if (any(is_outlier)) {
       series_miss <- series.training %>%
         mutate(Value = replace(Value, is_outlier, NA_real_))
-      interp_model <- if (use_season) {
-        series_miss %>% model(ARIMA(Value))
+      interp_fill <- tryCatch({
+        interp_model <- if (use_season) {
+          series_miss %>% model(ARIMA(Value))
+        } else {
+          series_miss %>% model(ARIMA(Value ~ PDQ(0, 0, 0)))
+        }
+        interp_model %>% interpolate(series_miss) %>% as_tibble()
+      }, error = function(e) NULL)
+      
+      if (!is.null(interp_fill) && nrow(interp_fill) == n_train) {
+        # coalesce() keeps the original value if ARIMA cannot fill a leading NA
+        new_vals <- coalesce(interp_fill$Value, series.training$Value)
+        replaced <- is_outlier & is.finite(interp_fill$Value)
+        if (any(replaced)) {
+          outliers_tbl <- tibble(
+            Time = series.training$Time[replaced],
+            Original = series.training$Value[replaced],
+            Adjusted = new_vals[replaced]
+          )
+          series.training <- series.training %>%
+            mutate(Value = new_vals)
+        }
       } else {
-        series_miss %>% model(ARIMA(Value ~ PDQ(0, 0, 0)))
+        # Interpolation failed (e.g., too many consecutive outliers for ARIMA); keep raw values
+        outliers_skipped <- TRUE
       }
-      series_fill <- interp_model %>%
-        interpolate(series_miss) %>%
-        as_tibble()
-      # coalesce() keeps the original value if ARIMA cannot fill a leading NA
-      series.training <- series.training %>%
-        mutate(Value = coalesce(series_fill$Value, Value))
     }
   }
   
   # ==============================
-  # 2. Box-Cox lambda (training set only; skip transform if non-positive values exist)
+  # 2. Box-Cox lambda (training set only; skip if non-positive or guerrero fails)
   # ==============================
   lambda.series <- if (all(series.training$Value > 0)) {
-    series.training %>%
-      features(Value, guerrero) %>%
-      pull(lambda_guerrero)
+    tryCatch(
+      series.training %>%
+        features(Value, guerrero) %>%
+        pull(lambda_guerrero),
+      error = function(e) NA_real_
+    )
   } else {
     NA_real_
   }
@@ -159,7 +213,7 @@ run_analysis <- function(values, freq_name, startdate, seasonal, adjust,
   }
   
   # ==============================
-  # 4. Rank models on the unadjusted test set
+  # 4. Accuracy on the unadjusted test set
   # ==============================
   series_fc <- series_fit %>% forecast(series.test)
   
@@ -173,7 +227,32 @@ run_analysis <- function(values, freq_name, startdate, seasonal, adjust,
     accuracy(series_raw, measures = distribution_accuracy_measures) %>%
     arrange(CRPS)
   
-  # Keep only models with finite scores across all three metrics
+  list(
+    fit = series_fit,
+    point = a1,
+    interval = a2,
+    distribution = a3,
+    raw_training = raw_training,
+    training = series.training,
+    test = series.test,
+    test_plot = test_plot,
+    outliers = outliers_tbl,
+    outliers_skipped = outliers_skipped,
+    lambda = lambda.series,
+    used_boxcox = use_boxcox,
+    use_season = use_season,
+    freq = freq,
+    testperiod = testperiod
+  )
+}
+
+choose_model <- function(fits, weights) {
+  
+  a1 <- fits$point
+  a2 <- fits$interval
+  a3 <- fits$distribution
+  
+  # Keep only models with finite scores across all three metrics before ranking
   models <- a1$.model[is.finite(a1$RMSE)]
   models <- models[
     is.finite(a2$winkler[match(models, a2$.model)]) &
@@ -181,22 +260,41 @@ run_analysis <- function(values, freq_name, startdate, seasonal, adjust,
   ]
   if (length(models) == 0) stop("None of the models could be fitted.")
   
-  score <- weights[1] * match(models, a1$.model) +
-    weights[2] * match(models, a2$.model) +
-    weights[3] * match(models, a3$.model)
+  a1_sub <- a1[match(models, a1$.model), ]
+  a2_sub <- a2[match(models, a2$.model), ]
+  a3_sub <- a3[match(models, a3$.model), ]
+  
+  r1 <- rank(a1_sub$RMSE, ties.method = "average")
+  r2 <- rank(a2_sub$winkler, ties.method = "average")
+  r3 <- rank(a3_sub$CRPS, ties.method = "average")
+  
+  score <- weights[1] * r1 + weights[2] * r2 + weights[3] * r3
   
   # which.min() returns a single model; ties break toward lowest RMSE
+  # (models is already ordered by ascending RMSE from a1)
   chosen <- models[which.min(round(score, 8))]
-  best <- series_fit %>% select(all_of(chosen))
+  best <- fits$fit %>% select(all_of(chosen))
   
   # ==============================
-  # 5. Ljung-Box test (guarded against lag <= dof on short series)
+  # Ljung-Box test
   # ==============================
-  lag.series <- if (use_season) 2 * freq else 10
-  lag.series <- max(1L, min(lag.series, floor(nrow(series.training) / 5)))
-  dof1 <- if (chosen %in% c("arima", "ets")) {
-    n_coef <- tryCatch(nrow(coef(best)), error = function(e) 0L)
-    if (length(n_coef) == 0 || is.na(n_coef)) 0L else as.integer(n_coef)
+  lag.series <- if (fits$use_season) 2 * fits$freq else 10
+  lag.series <- max(1L, min(lag.series, floor(nrow(fits$training) / 5)))
+  
+  # Degrees of freedom to subtract, following the simulations in
+  # https://robjhyndman.com/hyndsight/ljung_box_df.html
+  #   ARIMA (seasonal or not): p + q, ignoring seasonal terms and the constant
+  #   Non-seasonal ETS:        the number of smoothing parameters
+  #   Seasonal ETS, others:    0
+  terms <- if (chosen %in% c("arima", "ets")) {
+    tryCatch(coef(best)$term, error = function(e) character())
+  } else {
+    character()
+  }
+  dof1 <- if (chosen == "arima") {
+    sum(grepl("^(ar|ma)[0-9]+$", terms))
+  } else if (chosen == "ets" && !("gamma" %in% terms)) {
+    sum(terms %in% c("alpha", "beta", "phi"))
   } else {
     0L
   }
@@ -213,12 +311,7 @@ run_analysis <- function(values, freq_name, startdate, seasonal, adjust,
     chosen = chosen,
     best = best,
     scores = tibble(.model = models, score = score) %>% arrange(score),
-    training = series.training,
-    lambda = lambda.series,
-    used_boxcox = use_boxcox,
-    lb_pvalue = lb_pvalue,
-    freq = freq,
-    testperiod = testperiod
+    lb_pvalue = lb_pvalue
   )
 }
 
@@ -227,7 +320,7 @@ run_analysis <- function(values, freq_name, startdate, seasonal, adjust,
 # ======================================================================
 ui <- fluidPage(
   
-  titlePanel("Time Series Model Fitting"),
+  titlePanel("Time series part 3: Check model diagnostics"),
   
   sidebarLayout(
     
@@ -241,7 +334,7 @@ ui <- fluidPage(
       numericInput("testperiod", "Number of most recent observations to make as test observations", value = 12, min = 1, max = 10000),
       numericInput("plotperiods", "Number of periods in plot", value = 3, min = 1, max = 10000),
       checkboxInput("outliers1", "Adjust for outliers", value = TRUE, width = NULL),
-      numericInput("bootstraps", "Bootstrap replications for prediction interval", value = 100, min = 2, max = 10^8),
+      numericInput("bootstraps", "Bootstrap replications for prediction interval", value = 1000, min = 2, max = 10000),
       numericInput("weight1", "Weight on point accuracy", value = 1/3, min = 0, max = 1),
       numericInput("weight2", "Weight on interval accuracy", value = 1/3, min = 0, max = 1),
       numericInput("weight3", "Weight on distribution accuracy", value = 1/3, min = 0, max = 1)
@@ -250,9 +343,8 @@ ui <- fluidPage(
     mainPanel(
       plotOutput(outputId = "distPlot"),
       plotOutput(outputId = "distPlot2"),
-      p("Hyndman and Athanasopoulos (2021) give a warning in their book: [Start quote] As with most prediction interval calculations, ARIMA-based intervals tend to be too narrow. This occurs because only the variation in the errors has been accounted for. There is also variation in the parameter estimates, and in the model order, that has not been included in the calculation. In addition, the calculation assumes that the historical patterns that have been modelled will continue into the forecast period. [End quote]"),
-      p("General note: Large Ljung-Box p-value indicates the residuals are similar to white noise"),
-      
+      p("General note 1: Hyndman and Athanasopoulos give a warning in FPP3: [Start quote] As with most prediction interval calculations, ARIMA-based intervals tend to be too narrow. This occurs because only the variation in the errors has been accounted for. There is also variation in the parameter estimates, and in the model order, that has not been included in the calculation. In addition, the calculation assumes that the historical patterns that have been modelled will continue into the forecast period. [End quote]"),
+      p("General note 2: Large Ljung-Box p-value indicates the residuals are similar to white noise")
     )
   )
 )
@@ -281,81 +373,104 @@ server <- function(input, output, session) {
     x
   })
   
-  # Fitted once and shared by both plots
-  analysis <- reactive({
+  # The slow part: only reruns when the data or model settings change
+  model_fits <- reactive({
     x <- values()
-    startdate <- as.Date(input$startdate, "%d/%m/%Y")
+    startdate <- tryCatch(as.Date(input$startdate, "%d/%m/%Y"), error = function(e) as.Date(NA))
     freq <- switch(input$freq, month = 12, quarter = 4, year = 1)
-    testperiod <- as.integer(round(input$testperiod))
-    weights <- c(input$weight1, input$weight2, input$weight3)
     
     validate(
-      need(!is.na(startdate), "Enter the start date as dd/mm/yyyy."),
-      need(isTRUE(length(input$testperiod) == 1 && is.finite(input$testperiod) && testperiod >= 1),
-           "Enter at least 1 test observation."),
+      need(isTRUE(length(startdate) == 1L && !is.na(startdate) && year(startdate) >= 1700),
+           "Enter the start date as dd/mm/yyyy, with a four-digit year."),
+      need(is_valid_count(input$testperiod, min_val = 1),
+           "Enter a valid integer of at least 1 test observation.")
+    )
+    testperiod <- as.integer(input$testperiod)
+    
+    validate(
       need(isTRUE(length(x) - testperiod > max(2 * freq, 10)),
-           "Not enough observations are left for training. Use a longer series or fewer test observations."),
-      need(length(weights) == 3 && all(is.finite(weights)) && all(weights >= 0) && sum(weights) > 0,
-           "Enter non-negative weights (with at least one greater than 0).")
+           "Not enough observations are left for training. Use a longer series or fewer test observations.")
     )
     
     withProgress(message = "Fitting models...", value = 0.5, {
-      run_analysis(
+      fit_models(
         values = x,
         freq_name = input$freq,
         startdate = startdate,
         seasonal = input$seasonal,
         adjust = input$outliers1,
-        testperiod = testperiod,
-        weights = weights
+        testperiod = testperiod
       )
     })
   })
   
-  output$distPlot <- renderPlot({
-    bootstraps <- as.integer(round(input$bootstraps))
-    plotperiods <- as.integer(round(input$plotperiods))
+  # The quick part: reruns when a weight changes. Shared by both plots.
+  selected <- reactive({
+    weights <- c(input$weight1, input$weight2, input$weight3)
     validate(
-      need(isTRUE(length(input$bootstraps) == 1 && is.finite(input$bootstraps) && bootstraps >= 2),
-           "Enter at least 2 bootstrap replications."),
-      need(isTRUE(length(input$plotperiods) == 1 && is.finite(input$plotperiods) && plotperiods >= 1),
-           "Enter at least 1 period to plot.")
+      need(is.numeric(weights) && length(weights) == 3 &&
+             all(is.finite(weights)) && all(weights >= 0) && sum(weights) > 0,
+           "Enter non-negative weights (with at least one greater than 0).")
     )
-    res <- analysis()
+    choose_model(model_fits(), weights)
+  })
+  
+  output$distPlot <- renderPlot({
+    validate(
+      need(is_valid_count(input$bootstraps, min_val = 2, max_val = 10000),
+           "Enter a valid integer between 2 and 10,000 bootstrap replications."),
+      need(is_valid_count(input$plotperiods, min_val = 1),
+           "Enter a valid integer of at least 1 period to plot.")
+    )
+    bootstraps <- as.integer(input$bootstraps)
+    plotperiods <- as.integer(input$plotperiods)
+    
+    fits <- model_fits()
+    res <- selected()
     
     # Bootstrapping an STL model drops its distribution in fabletools, so use analytical intervals
     is_stl <- res$chosen %in% c("stlf", "stlf2")
     fc <- if (is_stl) {
-      res$best %>% forecast(h = res$testperiod)
+      res$best %>% forecast(h = fits$testperiod)
     } else {
-      res$best %>% forecast(h = res$testperiod, bootstrap = TRUE, times = bootstraps)
+      # Keeps the interval reproducible without altering global RNG state
+      with_local_seed(1, {
+        res$best %>% forecast(h = fits$testperiod, bootstrap = TRUE, times = bootstraps)
+      })
     }
     
-    first_row <- max(1, nrow(res$training) - plotperiods * res$freq)
-    history <- res$training[first_row:nrow(res$training), ]
+    first_row <- max(1L, nrow(fits$raw_training) - plotperiods * fits$freq)
+    history <- fits$raw_training[first_row:nrow(fits$raw_training), ]
     
-    y_label <- if (res$used_boxcox && res$chosen %in% c("arima", "stlf")) {
-      paste0("Box-Cox adjustment factor is ", round(res$lambda, 2), ".")
+    y_label <- if (fits$used_boxcox && res$chosen %in% c("arima", "stlf")) {
+      paste0("Box-Cox adjustment factor is ", round(fits$lambda, 2), ".")
     } else {
       ""
     }
     
     lb_label <- if (is.na(res$lb_pvalue)) {
-      "Ljung-Box p-value: N/A (too few training observations)"
+      "Ljung-Box p-value: N/A (too few lags for this model)"
     } else {
       paste0("Ljung-Box p-value: ", signif(res$lb_pvalue, 3))
     }
     
+    caption_parts <- "Dashed line: actual values in the test period"
+    if (isTRUE(fits$outliers_skipped)) {
+      caption_parts <- c(caption_parts, "outlier adjustment skipped (ARIMA interpolation failed)")
+    }
+    
     fc %>%
       autoplot(history, level = 95) +
+      autolayer(fits$test_plot, Value, colour = "black", linetype = "dashed") +
       ggtitle(paste0("95% ", if (is_stl) "" else "bootstrapped ",
                      "prediction intervals under ", res$chosen, " model.")) +
       xlab(lb_label) +
-      ylab(y_label)
+      ylab(y_label) +
+      labs(caption = paste(caption_parts, collapse = " | "))
   })
   
   output$distPlot2 <- renderPlot({
-    analysis()$best %>% gg_tsresiduals()
+    selected()$best %>% gg_tsresiduals()
   })
 }
 

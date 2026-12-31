@@ -1,17 +1,3 @@
-
-# Note for outlier detection:
-# Make sure the if statement with the different STL
-# parameters is using the correct paramters for seaosnality
-# vs non-seaonsality
-
-# Note: according to Rob, more enhancements to outlier detection
-# is coming
-
-# publishing
-# https://statsandr.com/blog/how-to-publish-shiny-app-example-with-shinyapps-io/
-# key step:
-# Step 1: Open RStudio and create a new Shiny app from the top left corner
-
 library(shiny)
 library(tibble)
 library(tsibble)
@@ -26,7 +12,7 @@ library(urca)
 
 ui <- fluidPage(
   
-  titlePanel("Time Series Outlier Detection"),
+  titlePanel("Time series part 1: Outlier detection"),
   
   sidebarLayout(
     
@@ -46,10 +32,9 @@ ui <- fluidPage(
       
       plotOutput(outputId = "distPlot"),
       tableOutput("table1"),
-      p("The dates of outlier(s) are listed (see the Time column) along with potential replacement value(s) (see the Value column) based on STL (Seasonal and Trend decomposition using Loess) with seasonal ARIMA interpolation for the replacement values. Note that this is not the only way to try to detect outliers and more methods are planned for fable according to Rob Hyndman in August 2021."),
       p("Outliers defined here as 3 interquartile ranges from the central 50% of the observations (Hyndman & Athanasopolous, 2021). Note if the final value of the time series is an outlier, the method is unable to suggest an alternative value."),
-      p("This app makes use of the packages shiny, tibble, tsibble, dplyr, tsibbledata, tidyr, feasts, lubridate, fable, ggplot2 and fpp3, though this does not imply that the authors of these packages endorse my work."),
-      p("Reference: Hyndman, R.J., & Athanasopoulos, G. (2021) Forecasting: principles and practice, 3rd edition, OTexts: Melbourne, Australia. OTexts.com/fpp3. Accessed on 15/04/2022.")
+      p("The dates of outlier(s) are listed (see the Time column) along with potential replacement value(s) (see the Value column) based on STL (Seasonal and Trend decomposition using Loess) with seasonal ARIMA interpolation for the replacement values. Note that this is not the only way to try to detect outliers."),
+      
       
       
     )
