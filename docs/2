@@ -1,0 +1,18 @@
+<h1>My Shiny apps</h1><ul>
+<li><a href="bayes/">bayes</a></li>
+<li><a href="bayesianht/">bayesianht</a></li>
+<li><a href="conjugate/">conjugate</a></li>
+<li><a href="contingency/">contingency</a></li>
+<li><a href="difference/">difference</a></li>
+<li><a href="dist/">dist</a></li>
+<li><a href="experiment/">experiment</a></li>
+<li><a href="nbamockdraft/">nbamockdraft</a></li>
+<li><a href="normalconj/">normalconj</a></li>
+<li><a href="outlier/">outlier</a></li>
+<li><a href="paired/">paired</a></li>
+<li><a href="partial/">partial</a></li>
+<li><a href="socks/">socks</a></li>
+<li><a href="symbol/">symbol</a></li>
+<li><a href="test/">test</a></li>
+<li><a href="testshiny/">testshiny</a></li>
+</ul>
